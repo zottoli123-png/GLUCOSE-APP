@@ -14,3 +14,6 @@ body.concealed main,body.concealed nav,body.concealed #notice{visibility:hidden}
 .food-item legend{padding:0 .3rem;font-weight:650}
 .symptom-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.35rem .8rem}
 .symptom-options label{min-height:2.5rem}
+.app-update{display:flex;align-items:center;justify-content:space-between;gap:.75rem;max-width:66rem;margin:.65rem auto 0;padding:.65rem .8rem;background:var(--paper);border:1px solid var(--line);border-radius:.65rem}
+.app-update button{flex-shrink:0}
+@media(max-width:68rem){.app-update{margin-inline:1rem}}

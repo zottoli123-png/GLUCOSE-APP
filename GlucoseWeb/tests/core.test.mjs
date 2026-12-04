@@ -107,3 +107,72 @@ test("meal symptoms are optional and included in the existing export column",asy
     assert.equal(symptomSummary(updated),"Headache; Nausea");
     assert.match(csv([updated],false),/Notes,Symptoms\r\n[^\n]*"Headache; Nausea"/);
 });
+
+test("app updates wait for open entries and only reload when requested",async()=>{
+    const {setupUpdates}=await import("../dist/updates.mjs");
+    const worker=new EventTarget();
+    const registration=new EventTarget();
+    worker.controller={};
+    worker.register=async()=>registration;
+    let checks=0, posts=0, reloads=0;
+    registration.update=async()=>{checks++;};
+    registration.waiting={postMessage(message){
+        assert.deepEqual(message,{type:"ACTIVATE_GLUCOSE_UPDATE"});
+        posts++;
+    }};
+    let busy=false, dialog=false, fields=[];
+    const button={disabled:false}, status={textContent:""};
+    const banner={hidden:true,querySelector:selector=>selector==="button"?button:status};
+    const testDocument=new EventTarget();
+    testDocument.hidden=false;
+    testDocument.querySelector=selector=>selector==="#appUpdate"?banner:dialog?{}:null;
+    testDocument.querySelectorAll=()=>fields;
+    const testWindow=new EventTarget();
+    testWindow.location={reload(){reloads++;}};
+    const previous={};
+    for(const [key,value] of Object.entries({navigator:{onLine:true,serviceWorker:worker},document:testDocument,window:testWindow})){
+        previous[key]=Object.getOwnPropertyDescriptor(globalThis,key);
+        Object.defineProperty(globalThis,key,{value,configurable:true});
+    }
+    try {
+        await setupUpdates(()=>busy,()=>assert.fail("Unexpected registration failure"));
+        assert.equal(banner.hidden,false);
+        assert.equal(checks,1);
+        dialog=true;
+        button.onclick();
+        assert.equal(posts,0);
+        dialog=false;
+        fields=[{type:"text",value:"draft",defaultValue:""}];
+        button.onclick();
+        assert.equal(posts,0);
+        fields=[{type:"select-one",tagName:"SELECT",selectedIndex:1,options:[{},{}]}];
+        button.onclick();
+        assert.equal(posts,0);
+        fields=[];
+        busy=true;
+        button.onclick();
+        assert.equal(posts,0);
+        busy=false;
+        button.onclick();
+        assert.equal(posts,1);
+        dialog=true;
+        worker.controller={};
+        registration.waiting=null;
+        worker.dispatchEvent(new Event("controllerchange"));
+        assert.equal(reloads,0);
+        assert.match(status.textContent,/Finish or cancel/);
+        dialog=false;
+        button.onclick();
+        assert.equal(reloads,1);
+
+        worker.controller={};
+        worker.dispatchEvent(new Event("controllerchange"));
+        assert.equal(reloads,1);
+        assert.match(status.textContent,/update is ready/);
+    } finally {
+        for(const [key,descriptor] of Object.entries(previous)){
+            if(descriptor) Object.defineProperty(globalThis,key,descriptor);
+            else delete globalThis[key];
+        }
+    }
+});

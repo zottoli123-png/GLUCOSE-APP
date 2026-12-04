@@ -1,3 +1,4 @@
+import {setupUpdates} from "./updates.mjs";
 import {mealTypes,foodItem,dailyCarbs,nearbyChecks} from "./meals.mjs";
 import {readProfiles,writeProfile,createVault,unlock,seal,setRememberedProfile,openRememberedProfile} from "./vault.mjs";
 import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv, symptomOptions, noSymptoms, symptomSummary} from "./model.mjs";
@@ -705,5 +706,5 @@ function settings(){
 fetch("./evidence.bundle.json",{credentials:"same-origin"}).then(r=>r.json()).then(bundle=>{
     if(bundle.schema===1&&Array.isArray(bundle.cards)){evidence=bundle;if(session&&active==="Insights") render();}
 }).catch(()=>{});
-if("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(()=>{show("Offline installation is unavailable in this browser.");});
+setupUpdates(()=>busy,()=>show("Offline installation is unavailable in this browser."));
 gate(true).catch(error=>show(error.message));

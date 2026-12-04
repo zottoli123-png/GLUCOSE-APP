@@ -7,7 +7,7 @@ const fixture="measured_at,glucose,unit,source\n2026-11-22T14:00:00Z,123,mg/dL,T
 const passphrase="local synthetic sample passphrase";
 
 test("all record types and Swift Date epoch",()=>{
-    assert.equal(Object.keys(kinds).length,13);
+    assert.equal(Object.keys(kinds).length,14);
     assert.equal(dates.encode("2001-01-01T00:00:00Z"),0);
     assert.equal(dates.decode(0).toISOString(),"2001-01-01T00:00:00.000Z");
 });
@@ -41,4 +41,48 @@ test("vault round trips and refuses wrong passphrases, tampering and another ide
     const first=envelope.sealed[0]==="A"?"B":"A";
     await assert.rejects(unlock({...envelope,sealed:first+envelope.sealed.slice(1)},passphrase),/could not be verified/);
     assert.notEqual((await seal(envelope,key,journal)).sealed,envelope.sealed);
+});
+
+test("meal portions work without carbs, and labels keep the inputs used for the calculation",async()=>{
+    const {foodItem,foodSummary}=await import("../dist/meals.mjs");
+    const unknown=foodItem({food:" Pizza ",portion:"2 slices",source:"",carbs:"",servings:""});
+    assert.deepEqual(unknown,{food:"Pizza",portion:"2 slices"});
+    assert.match(foodSummary(unknown),/carbs unknown/);
+    const labeled=foodItem({food:"Rice",portion:"",source:"Package label",carbs:"24",servings:"1.5"});
+    assert.equal(labeled.total,36);
+    assert.match(foodSummary(labeled),/24 g\/serving × 1.5 servings, package label/);
+    assert.equal(foodItem({food:"Tea",portion:"",source:"Entered total",carbs:"0",servings:""}).total,0);
+    assert.throws(()=>foodItem({food:"Rice",portion:"",source:"Package label",carbs:"12",servings:""}),/servings/);
+});
+
+test("linked legacy carbs count once and incomplete meals keep an unknown amount",async()=>{
+    const {dailyCarbs}=await import("../dist/meals.mjs");
+    const legacy={kind:"Carbs",id:"legacy",measuredAt:3,values:[45]};
+    const meal={kind:"Meal",id:"meal",measuredAt:4,foods:[{food:"Pizza",total:25}],linkedCarbsId:"legacy"};
+    const snack={kind:"Meal",id:"snack",measuredAt:5,foods:[{food:"Crackers",total:8},{food:"Dip"}]};
+    assert.deepEqual(dailyCarbs([legacy,meal,snack],0,10),{grams:53,count:2,incomplete:1});
+    assert.deepEqual(dailyCarbs([meal,snack],0,10),{grams:33,count:2,incomplete:1});
+    assert.deepEqual(dailyCarbs([legacy,snack],0,10),{grams:53,count:2,incomplete:1});
+});
+
+test("graph context uses only nearby recorded checks",async()=>{
+    const {nearbyChecks}=await import("../dist/meals.mjs");
+    const meal={measuredAt:20000};
+    const before={measuredAt:19900},after={measuredAt:20100};
+    assert.deepEqual(nearbyChecks(meal,[after,{measuredAt:0},before,{measuredAt:18000}]),[before,after]);
+    assert.deepEqual(nearbyChecks(meal,[{measuredAt:0}]),[]);
+});
+
+test("a web backup with no meals or favorites remains readable and preserves old records when adding a meal",async()=>{
+    const old=blank("Legacy");
+    delete old.mealFavorites;
+    old.entries=[{id:"legacy",kind:"Carbs",values:[42],measuredAt:10,recordedAt:20,detail:"Snack"}];
+    const {envelope,key}=await createVault(passphrase,old);
+    const restored=(await unlock(envelope,passphrase)).journal;
+    assert.deepEqual(restored,old);
+    const meal={id:"new",kind:"Meal",measuredAt:30,recordedAt:31,values:[],detail:"Lunch",foods:[{food:"Soup",portion:"1 cup"}]};
+    const next={...blank(old.name),...restored,entries:[...restored.entries,meal]};
+    const updated=await seal(envelope,key,next);
+    assert.deepEqual((await unlock(updated,passphrase)).journal.entries[0],old.entries[0]);
+    assert.match(csv([meal],false,next.entries),/Soup · 1 cup · carbs unknown/);
 });

@@ -1,3 +1,4 @@
+import {mealTypes,foodItem,dailyCarbs,nearbyChecks} from "./meals.mjs";
 import {readProfiles,writeProfile,createVault,unlock,seal,setRememberedProfile,openRememberedProfile} from "./vault.mjs";
 import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv} from "./model.mjs";
 
@@ -9,7 +10,7 @@ const tabs=[["History","◷"],["Insights","▤"],["Graph","⌁"],["Medications",
 const typeNames=Object.keys(kinds);
 let session, busy=false, active="History", generation=0, toastTimer;
 let evidence={cards:[]};
-let filter="", windowDays=30, plotKind="Glucose";
+let filter="", windowDays=30, plotKind="Glucose", showMeals=true;
 let report={from:dates.local(new Date(Date.now()-29*86400000)).slice(0,10),until:dates.local(new Date()).slice(0,10),types:[],name:false,questions:false,sort:"date"};
 
 const html=text=>String(text??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]);
@@ -40,7 +41,7 @@ signInEvents?.addEventListener("message",({data})=>{
 
 function clearView() {
     generation++;
-    session=null;active="History";filter="";windowDays=30;plotKind="Glucose";
+    session=null;active="History";filter="";windowDays=30;plotKind="Glucose";showMeals=true;
     report.types=[];report.name=false;report.questions=false;notice.textContent="";
     nav.hidden=true;lockButton.hidden=true;main.replaceChildren();
 }
@@ -182,14 +183,19 @@ function render() {
 }
 const pageTitle=title=>'<h1 tabindex="-1">'+title+'</h1>';
 function row(entry) {
+    const meal=entry.kind==="Meal";
     return `<article class="entry"><div class="row between"><strong>${html(entry.kind)}${entry.detail?" · "+html(entry.detail):""}</strong>
-        <button data-edit="${html(entry.id)}">Edit<span hidden> ${html(entry.kind)}</span></button></div>
-        <div>${html(summary(entry,session.journal.useMMOL))} ${dose(entry.kind)?html(entry.doseStatus):""}</div>
+        <div class="row"><button data-edit="${html(entry.id)}">Edit<span hidden> ${html(entry.kind)}</span></button>${meal?`<button data-repeat-meal="${html(entry.id)}">Repeat meal</button>`:""}</div></div>
+        <div>${html(summary(entry,session.journal.useMMOL,session.journal.entries))} ${dose(entry.kind)?html(entry.doseStatus):""}</div>
         <small>${html(dateLabel(entry.measuredAt))} · ${html(entry.source||"Manual")}${entry.tag?" · "+html(entry.tag):""}</small>
         ${entry.source?'<small> · Imported '+html(dateLabel(entry.recordedAt))+'</small>':""}
         ${entry.notes?"<div>"+html(entry.notes)+"</div>":""}</article>`;
 }
 function bindRows() {
+    main.querySelectorAll("[data-repeat-meal]").forEach(button=>button.onclick=()=>{
+        const value=session.journal.entries.find(entry=>entry.id===button.dataset.repeatMeal);
+        if(value) mealEditor(undefined,value);
+    });
     main.querySelectorAll("[data-edit]").forEach(button=>button.onclick=()=>{
         const value=session.journal.entries.find(entry=>entry.id===button.dataset.edit);
         if(value) editor(value.kind,value);
@@ -203,6 +209,9 @@ function history() {
     const shown=ordered.filter(entry=>(!filter || entry.kind===filter) && entry.measuredAt>=cutoff);
     const checks=shown.filter(row=>row.kind==="Glucose" && Number.isFinite(row.values[0]));
     const avg=checks.reduce((sum,entry)=>sum+entry.values[0],0)/checks.length;
+    const midnight=new Date(); midnight.setHours(0,0,0,0);
+    const tomorrow=new Date(midnight); tomorrow.setDate(tomorrow.getDate()+1);
+    const carbsToday=dailyCarbs(j.entries,dates.encode(midnight),dates.encode(tomorrow));
     const due=j.reminders.filter(item=>!item.repeat && new Date(item.when)<=new Date());
     const previous=ordered.filter(e=>e.kind==="Glucose" && e.measuredAt<cutoff && e.measuredAt>=cutoff-windowDays*86400);
     const previousAvg=previous.reduce((sum,e)=>sum+e.values[0],0)/previous.length;
@@ -214,9 +223,10 @@ function history() {
         <p class="value">${glucose?(glucose.values[0]/factor("Glucose",j.useMMOL)).toLocaleString(undefined,{maximumFractionDigits:1}):"—"}</p>
         <p>${glucose?html((j.useMMOL?"mmol/L":"mg/dL")+" · "+dateLabel(glucose.measuredAt)+" · "+(glucose.source||"Manual")):"Add a reading from your meter."}</p>
         ${glucose?.source?"<small>Imported "+html(dateLabel(glucose.recordedAt))+"</small>":""}
-        <div class="row"><button id="quick">Log glucose</button><button id="care">My care plan</button></div></section>
+        <div class="row"><button id="quick">Log glucose</button><button id="logMeal">Log meal</button><button id="care">My care plan</button></div></section>
         <section class="panel stack"><h2>Add an entry</h2><label>Record type<select id="kind">${types("Glucose")}</select></label>
         <button class="primary" id="add">Open entry form</button>
+        ${carbsToday.count||carbsToday.incomplete?`<p class="hint"><strong>Today’s carbs:</strong> ${carbsToday.count?carbsToday.grams+" g logged across "+carbsToday.count+" "+(carbsToday.count===1?"entry":"entries"):"No carb amounts logged"}${carbsToday.incomplete?" · "+carbsToday.incomplete+" "+(carbsToday.incomplete===1?"meal has":"meals have")+" unknown carb amounts":""}</p>`:""}
         ${due.length?"<div><h3>Due reminders</h3>"+due.map(item=>"<div>"+html(item.label)+" · "+html(new Date(item.when).toLocaleString())+"</div>").join("")+"</div>":""}</section></div>
         <section class="panel"><div class="row between"><h2>Entries</h2>
         <label>Type<select id="filter">${types(filter,true)}</select></label>
@@ -224,6 +234,7 @@ function history() {
         ${checks.length?"<p class='hint'>"+checks.length+" recorded glucose "+(checks.length===1?"check":"checks")+" · Average "+stat(avg)+" · Low "+stat(Math.min(...checks.map(e=>e.values[0])))+" · High "+stat(Math.max(...checks.map(e=>e.values[0])))+" "+(j.useMMOL?"mmol/L":"mg/dL")+(previous.length?" · Prior window average "+stat(previousAvg):"")+(range?" · "+inRange+" of "+checks.length+" checks in your saved range":"")+"</p>":""}
         ${shown.length?shown.slice(0,250).map(row).join(""):'<p class="hint">No entries in this window.</p>'}
         ${shown.length>250?"<p>Showing the latest 250. Export the full filtered history in Insights.</p>":""}</section>`;
+    document.querySelector("#logMeal").onclick=()=>mealEditor();
     document.querySelector("#quick").onclick=()=>editor("Glucose");
     document.querySelector("#care").onclick=()=>{active="Settings";render();document.querySelector("#carePlan").focus();};
     document.querySelector("#add").onclick=()=>editor(document.querySelector("#kind").value);
@@ -232,6 +243,7 @@ function history() {
     bindRows();
 }
 function editor(kind,entry) {
+    if(kind==="Meal"){ mealEditor(entry); return; }
     const j=session.journal;
     const [required,labels,detail]=kinds[kind];
     const when=entry?dates.decode(entry.measuredAt):new Date();
@@ -280,31 +292,200 @@ function editor(kind,entry) {
         if(await save({...j,entries:j.entries.filter(item=>item.id!==entry.id)})){dialog.close();render();show("Entry deleted");}
     });
 }
+function mealEditor(entry,draft) {
+    const j=session.journal;
+    const when=entry?dates.decode(entry.measuredAt):new Date();
+    const dialog=document.createElement("dialog");
+    dialog.setAttribute("aria-labelledby","meal-title");
+    const usedLinks=new Set(j.entries.filter(e=>e.kind==="Meal" && e.id!==entry?.id).map(e=>e.linkedCarbsId));
+    const linkable=entries().filter(e=>e.kind==="Carbs" && Number.isFinite(e.values[0]) && !usedLinks.has(e.id));
+    const favorites=j.mealFavorites;
+    dialog.innerHTML=`<h2 id="meal-title">${entry?"Edit meal":"Log meal"}</h2>
+      <form class="stack">
+        <label>When did you eat?<input name="when" type="datetime-local" required value="${dates.local(when)}"></label>
+        <label>Meal type<select name="type">${opt("","No label",entry?.detail||draft?.detail)}${mealTypes.map(type=>opt(type,type,entry?.detail||draft?.detail)).join("")}</select></label>
+        ${!entry&&favorites.length?`<label>Use a favorite<select name="favorite">${opt("","Choose a favorite","")}${favorites.map(f=>opt(f.id,f.name)).join("")}</select></label>
+        <button type="button" id="removeFavorite" hidden>Remove selected favorite</button>`:""}
+        <div id="foods" class="stack"></div>
+        <button type="button" id="addFood">Add another item</button>
+        ${linkable.length?`<details ${entry?.linkedCarbsId?"open":""}><summary>Link an existing Carb entry</summary>
+        <p class="hint">Use the linked entry as the meal’s total. It will count once in daily totals.</p>
+        <label>Existing Carb entry<select name="link">${opt("","None",entry?.linkedCarbsId||"")}${linkable.map(e=>opt(e.id,dateLabel(e.measuredAt)+" · "+(e.detail?e.detail+" · ":"")+e.values[0]+" g",entry?.linkedCarbsId)).join("")}</select></label></details>`:""}
+        <label>Notes (optional)<textarea name="notes" rows="2" maxlength="10000">${html(entry?.notes)}</textarea></label>
+        <details><summary>Save to favorites</summary><label>Favorite name<input name="favoriteName" maxlength="60" placeholder="Work lunch"></label></details>
+        <p id="mealError" role="alert" hidden></p>
+        <div class="row"><button class="primary">Save meal</button><button id="cancelMeal" type="button">Cancel</button>
+        ${entry?'<button id="deleteMeal" class="danger" type="button">Delete meal</button>':""}</div>
+      </form>`;
+    const form=dialog.querySelector("form");
+    const foods=dialog.querySelector("#foods");
+    const addButton=dialog.querySelector("#addFood");
+    const errorBox=dialog.querySelector("#mealError");
+    const updateRows=()=>{
+        [...foods.children].forEach((field,index)=>{
+            field.querySelector("legend").textContent="Item "+(index+1);
+            field.querySelector("button").hidden=foods.children.length===1;
+        });
+        addButton.disabled=foods.children.length>=30;
+    };
+    const addFood=(item={})=>{
+        const field=document.createElement("fieldset");
+        field.className="stack food-item";
+        field.innerHTML=`<legend>Item</legend>
+          <label>Food or drink<input name="food" maxlength="160" placeholder="Pepperoni pizza" value="${html(item.food)}"></label>
+          <label>How much did you eat?<input name="portion" maxlength="100" placeholder="2 slices, half a bowl, 12 fl oz…" value="${html(item.portion)}"></label>
+          <details ${item.source?"open":""}><summary>Carbs (optional)</summary>
+            <label>Carb source<select name="source">${opt("","Unknown",item.source||"")}${["Entered total","Estimate","Package label"].map(source=>opt(source,source,item.source)).join("")}</select></label>
+            <label data-carbs hidden><span>Carb grams</span><input name="carbs" inputmode="decimal" maxlength="15" value="${html(item.carbs)}"></label>
+            <label data-servings hidden>Servings eaten<input name="servings" inputmode="decimal" maxlength="15" value="${html(item.servings)}"></label>
+            <output aria-live="polite"></output>
+          </details>
+          <button type="button">Remove item</button>`;
+        const input=name=>field.querySelector('[name="'+name+'"]');
+        const refresh=()=>{
+            const source=input("source").value;
+            const label=field.querySelector("[data-carbs]");
+            label.hidden=!source;
+            label.firstElementChild.textContent=source==="Package label"?"Carbs per serving (g)":"Total carbs (g)";
+            field.querySelector("[data-servings]").hidden=source!=="Package label";
+            const output=field.querySelector("output");
+            output.textContent="";
+            if(source==="Package label"){
+                try{
+                    const item=foodItem({food:"Label",portion:"",source,carbs:input("carbs").value.trim(),servings:input("servings").value.trim()});
+                    output.textContent=item.carbs+" g × "+item.servings+" = "+item.total+" g carbs";
+                }catch{}
+            }
+        };
+        field.addEventListener("input",refresh);
+        field.addEventListener("change",refresh);
+        field.querySelector("button").onclick=()=>{field.remove();updateRows();};
+        foods.append(field);refresh();updateRows();
+        return input("food");
+    };
+    const fillFoods=list=>{foods.replaceChildren();(list?.length?list:[{}]).forEach(addFood);};
+    fillFoods(entry?.foods||draft?.foods);
+    addButton.onclick=()=>addFood().focus();
+    if(form.elements.favorite){
+        const remove=dialog.querySelector("#removeFavorite");
+        form.elements.favorite.onchange=()=>{
+            const favorite=session.journal.mealFavorites.find(f=>f.id===form.elements.favorite.value);
+            remove.hidden=!favorite;
+            if(!favorite) return;
+            if([...foods.querySelectorAll("input")].some(input=>input.value.trim()) &&
+                !confirm("Replace the items in this form with the selected favorite?")){
+                form.elements.favorite.value="";
+                remove.hidden=true;
+                return;
+            }
+            form.elements.type.value=favorite.detail;
+            fillFoods(favorite.foods);
+        };
+        remove.onclick=run(async()=>{
+            const id=form.elements.favorite.value;
+            if(!id || !confirm("Remove this favorite? Meals you logged will stay in History.")) return;
+            const current=session.journal;
+            if(await save({...current,mealFavorites:current.mealFavorites.filter(f=>f.id!==id)})){
+                form.elements.favorite.selectedOptions[0].remove();
+                form.elements.favorite.value="";
+                remove.hidden=true;
+                show("Favorite removed");
+            }
+        });
+    }
+    dialog.querySelector("#cancelMeal").onclick=()=>dialog.close();
+    dialog.onclose=()=>dialog.remove();
+    form.onsubmit=run(async()=>{
+        errorBox.hidden=true;
+        try {
+            const fields=new FormData(form);
+            const measuredAt=entry&&fields.get("when")===dates.local(when)?entry.measuredAt:dates.encode(fields.get("when"));
+            if(!Number.isFinite(measuredAt)) throw Error("Choose when you ate.");
+            const items=[...foods.children].map(field=>Object.fromEntries(
+                [...field.querySelectorAll("input,select")].map(input=>[input.name,input.value.trim()])
+            )).filter(item=>item.food||item.portion||item.source);
+            if(!items.length) throw Error("Enter what you ate or how much you had.");
+            const savedFoods=items.map(foodItem);
+            const detail=String(fields.get("type"));
+            const linkedCarbsId=String(fields.get("link")||"");
+            const updated={id:entry?.id||crypto.randomUUID(),kind:"Meal",measuredAt,
+                recordedAt:entry?.recordedAt??dates.encode(new Date()),detail,values:[],tag:"",
+                notes:String(fields.get("notes")).trim(),foods:savedFoods,linkedCarbsId};
+            const name=String(fields.get("favoriteName")).trim();
+            const current=session.journal;
+            const nextFavorites=name?[...current.mealFavorites.filter(f=>f.name.toLowerCase()!==name.toLowerCase()),
+                {id:crypto.randomUUID(),name,detail,foods:savedFoods}]:current.mealFavorites;
+            if(await save({...current,mealFavorites:nextFavorites,entries:current.entries.filter(e=>e.id!==updated.id).concat(updated)})){
+                dialog.close();render();show("Meal saved");
+            }
+        } catch(error) {
+            if(!dialog.isConnected) return;
+            errorBox.textContent=error.message;
+            errorBox.hidden=false;
+        }
+    });
+    if(entry) dialog.querySelector("#deleteMeal").onclick=run(async()=>{
+        if(!confirm("Delete this meal? Any linked Carb entry will stay in History.")) return;
+        const current=session.journal;
+        if(await save({...current,entries:current.entries.filter(e=>e.id!==entry.id)})){dialog.close();render();show("Meal deleted");}
+    });
+    main.append(dialog);dialog.showModal();
+}
+
 function graph() {
     const cutoff=dates.encode(new Date(Date.now()-windowDays*86400000));
     const points=entries().filter(e=>e.kind===plotKind&&e.measuredAt>=cutoff&&Number.isFinite(e.values[0])&&(!dose(e.kind)||e.doseStatus==="Taken"));
     const yUnit=units(plotKind,session.journal.useMMOL,0);
-    main.innerHTML=pageTitle("Graph")+`<section class="panel stack"><div class="row"><label>Measurement<select id="plot">${typeNames.filter(k=>k!=="Note"&&k!=="Medication").map(k=>opt(k,k,plotKind)).join("")}</select></label><label>Window<select id="plotWindow">${[1,3,7,14,30,90,180,36500].map(d=>opt(String(d),d===36500?"All history":(d===1?"1 day":d+" days"),String(windowDays))).join("")}</select></label></div>
+    const meals=showMeals&&plotKind==="Glucose"?entries().filter(e=>e.kind==="Meal"&&e.measuredAt>=cutoff):[];
+    const mealList=meals.slice(0,100);
+    main.innerHTML=pageTitle("Graph")+`<section class="panel stack"><div class="row"><label>Measurement<select id="plot">${typeNames.filter(k=>kinds[k][1].length&&k!=="Medication").map(k=>opt(k,k,plotKind)).join("")}</select></label><label>Window<select id="plotWindow">${[1,3,7,14,30,90,180,36500].map(d=>opt(String(d),d===36500?"All history":(d===1?"1 day":d+" days"),String(windowDays))).join("")}</select></label></div>
       <div>${points.length} checks · ${html(yUnit)}</div>
-      ${points.length?'<canvas id="plotCanvas" width="660" height="220" aria-hidden="true"></canvas><details open><summary>Recorded values</summary>'+points.slice(0,100).map(row).join("")+'</details>':'<p class="hint">No values in this window.</p>'}</section>`;
+      ${plotKind==="Glucose"?`<label class="check"><input type="checkbox" id="showMeals" ${showMeals?"checked":""}>Show meal markers</label>`:""}
+      ${points.length?'<canvas id="plotCanvas" width="660" height="220" aria-hidden="true"></canvas><details open><summary>Recorded values</summary>'+points.slice(0,100).map(row).join("")+'</details>':'<p class="hint">No values in this window.</p>'}
+      ${mealList.length?`<details id="graphMeals"><summary>Meals in this window (${meals.length})</summary><p class="hint">Square markers show meals. Each meal lists the closest glucose check before and after it, within three hours. A check can appear near more than one meal.</p>
+      ${mealList.map(meal=>{
+          const nearby=nearbyChecks(meal,points);
+          return `<section data-meal-context="${html(meal.id)}" tabindex="-1">`+row(meal)+(nearby.length?nearby.map(p=>{
+              const delta=(p.measuredAt-meal.measuredAt)/60;
+              const minutes=Math.round(Math.abs(delta));
+              const distance=delta===0?"at meal time":(minutes===0?"less than 1 min":minutes+" min")+(delta<0?" before":" after");
+              return "<p class='hint'>"+html(distance+" · "+summary(p,session.journal.useMMOL)+" · "+dateLabel(p.measuredAt))+"</p>";
+          }).join(""):"<p class='hint'>No nearby glucose checks.</p>")+"</section>";
+      }).join("")}
+      ${meals.length>mealList.length?"<p>Showing the latest 100 meals. Export the full history in Insights.</p>":""}</details>`:""}</section>`;
     document.querySelector("#plot").onchange=e=>{plotKind=e.target.value;render();};
     document.querySelector("#plotWindow").onchange=e=>{windowDays=Number(e.target.value);render();};
+    if(plotKind==="Glucose") document.querySelector("#showMeals").onchange=e=>{showMeals=e.target.checked;render();};
     if(points.length){
         const canvas=document.querySelector("#plotCanvas");
         const paint=canvas.getContext("2d");
         const values=points.map(p=>p.values[0]/factor(plotKind,session.journal.useMMOL));
         let min=Infinity,max=-Infinity;
         for(const n of values){min=Math.min(min,n);max=Math.max(max,n);}
-        const first=points.at(-1).measuredAt,last=points[0].measuredAt;
+        const first=Math.min(points.at(-1).measuredAt,meals.at(-1)?.measuredAt??Infinity);
+        const last=Math.max(points[0].measuredAt,meals[0]?.measuredAt??-Infinity);
+        const position=entry=>last===first?335:55+580*(entry.measuredAt-first)/(last-first);
         paint.fillStyle=getComputedStyle(canvas).getPropertyValue("--accent").trim();
         paint.font="14px system-ui";
         paint.fillText(String(Number(max.toFixed(2))),5,27);
         if(min!==max) paint.fillText(String(Number(min.toFixed(2))),5,200);
         for(const [i,point] of points.entries()){
-            const x=last===first?335:55+580*(point.measuredAt-first)/(last-first);
+            const x=position(point);
             const y=max===min?110:195-170*(values[i]-min)/(max-min);
             paint.beginPath();paint.arc(x,y,4,0,2*Math.PI);paint.fill();
         }
+        for(const meal of meals) paint.fillRect(position(meal)-3,209,6,6);
+        canvas.onclick=event=>{
+            const bounds=canvas.getBoundingClientRect();
+            const x=(event.clientX-bounds.left)*canvas.width/bounds.width;
+            const y=(event.clientY-bounds.top)*canvas.height/bounds.height;
+            if(y<196) return;
+            const closest=mealList.reduce((best,meal)=>Math.abs(position(meal)-x)<
+                (best?Math.abs(position(best)-x):16)?meal:best,null);
+            if(!closest) return;
+            document.querySelector("#graphMeals").open=true;
+            [...main.querySelectorAll("[data-meal-context]")].find(section=>section.dataset.mealContext===closest.id)?.focus();
+        };
     }
     bindRows();
 }
@@ -356,7 +537,7 @@ function insights(){
         return ["Glucose Journal · Visit report",report.from+" through "+report.until,
             report.name?j.name:"",lines.length+" entries",
             report.questions&&j.visitQuestions?"Visit questions\n"+j.visitQuestions:"",
-            ...lines.map(e=>[dateLabel(e.measuredAt),e.kind,e.detail,summary(e,j.useMMOL),dose(e.kind)?e.doseStatus:"",
+            ...lines.map(e=>[dateLabel(e.measuredAt),e.kind,e.detail,summary(e,j.useMMOL,j.entries),dose(e.kind)?e.doseStatus:"",
                 e.source||"Manual",e.tag,e.notes].filter(Boolean).join(" · "))].filter(Boolean);
     };
     const refresh=()=>document.querySelector("#report").textContent=content().slice(0,100).join("\n\n")+(reportRows().length>95?"\n\nFull report includes all matching entries.":"");
@@ -364,7 +545,7 @@ function insights(){
     for(const key of ["from","until","sort"]) document.querySelector("#"+key).onchange=e=>{report[key]=e.target.value;refresh();};
     for(const [id,key] of [["includeName","name"],["includeQuestions","questions"]]) document.querySelector("#"+id).onchange=e=>{report[key]=e.target.checked;refresh();};
     main.querySelectorAll("[data-type]").forEach(box=>box.onchange=()=>{report.types=[...main.querySelectorAll("[data-type]:checked")].map(x=>x.dataset.type);refresh();});
-    document.querySelector("#csvExport").onclick=()=>download("GlucoseJournal.csv",csv(reportRows(),j.useMMOL),"text/csv");
+    document.querySelector("#csvExport").onclick=()=>download("GlucoseJournal.csv",csv(reportRows(),j.useMMOL,j.entries),"text/csv");
     document.querySelector("#print").onclick=()=>{
         const printout=document.createElement("div"); printout.className="report";
         printout.textContent=content().join("\n\n");

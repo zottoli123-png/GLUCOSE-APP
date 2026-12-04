@@ -1,5 +1,5 @@
-const cacheName = "gj-shell-4";
-const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs",
+const cacheName = "gj-shell-5";
+const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs", "./meals.mjs",
     "./manifest.json", "./icon-192.png", "./icon-512.png", "./evidence.bundle.json"];
 self.addEventListener("install", event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets))));
 self.addEventListener("activate", event => event.waitUntil((async () => {

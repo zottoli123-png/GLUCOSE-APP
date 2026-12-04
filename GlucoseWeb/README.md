@@ -17,3 +17,9 @@ Run `node --test tests/core.test.mjs` with Node 22+. Browser experience checks s
 The sign-in screen offers an unchecked option to remember an individual profile on this browser. When the browser has just one local profile and that profile opted in, it opens automatically on the next launch. When multiple profiles are present, select a profile and choose **Continue with saved sign-in** if that profile opted in. **Switch profile** returns to the selector. **Lock profile** removes the active profile's saved sign-in.
 
 The browser retains the profile's non-exportable decryption key in its local database. It does not save the passphrase or include the key in encrypted backup files. Anyone able to use the same browser profile can open a remembered journal. Use this option only on a device you control.
+
+## Meal log
+
+Use **Log meal** from History. Describe food or drink and portions, add multiple items, and enter when you ate. Carb amounts are optional. The package-label option records carbs per serving and servings eaten. Use **Repeat meal** or save a favorite for faster entry. If a separate Carb entry already represents the whole meal, link it in the meal editor and it counts once in daily totals. The original entry stays editable in History.
+
+Glucose Graph can show meal markers alongside recorded checks. Insights includes meals in visit reports and CSV exports. Meals and favorites are saved inside the existing encrypted web profile and included in web backups. Older web backups remain readable by the updated web app.

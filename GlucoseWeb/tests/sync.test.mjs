@@ -13,7 +13,7 @@ const password="synthetic sample passphrase";
 function fixture() {
     const sql=new DatabaseSync(":memory:");
     sql.exec(schema);
-    const env={SYNC_ENABLED:"true",JOURNAL_SYNC:{prepare(query){
+    const env={SYNC_ENABLED:"true",SYNC_RATE_LIMITER:{limit:async()=>({success:true})},JOURNAL_SYNC:{prepare(query){
         return {bind(...args){return {async first(){return sql.prepare(query).get(...args);}};}};
     }},ASSETS:{fetch:()=>new Response("asset")}};
     function send(method,key,body,revision,options={}){
@@ -92,4 +92,15 @@ test("client detects which copy changed without overwriting diverged histories",
     assert.equal(decideSync(local,remote,{localRevision:5,cloudRevision:8}),"conflict");
     assert.equal(decideSync(local,{...remote,envelope},null),"link");
     assert.equal(decideSync(local,{...remote,envelope:{...envelope,id:crypto.randomUUID()}},null),"wrong-profile");
+});
+
+test("publishing requires a rate limiter, and over-limit requests cannot reach the database",async()=>{
+    const {env,send}=fixture();
+    const limiter=env.SYNC_RATE_LIMITER;
+    delete env.SYNC_RATE_LIMITER;
+    assert.deepEqual(await (await send("GET",null,null,null,{query:"?status"})).json(),{enabled:false});
+    env.SYNC_RATE_LIMITER=limiter;
+    env.SYNC_RATE_LIMITER.limit=async()=>({success:false});
+    env.JOURNAL_SYNC.prepare=()=>assert.fail("Rate-limited request reached the database.");
+    assert.equal((await send("GET",makeSyncKey())).status,429);
 });

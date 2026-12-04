@@ -100,7 +100,7 @@ async function gate(autoOpen=false) {
         }catch{ show("Enter your passphrase to open your profile."); }
         if(attempt!==generation || session) return;
     }
-    main.innerHTML=`<section class="panel gate"><h1>Your health journal</h1><p class="hint">Record readings, organize medications, and prepare for visits. Your journal stays on this device.</p>
+    main.innerHTML=`<section class="panel gate"><h1>Your health journal</h1><p class="hint">Record readings, organize medications, and prepare for visits. Your journal is stored on this device unless you choose cloud sync.</p>
         <form id="gate" class="stack">
         <label>Profile<select name="profile">${profiles.map(p=>opt(p.id,"Profile "+p.id.slice(0,8),null)).join("")}${opt("new","Create a profile",profiles.length?"":"new")}${opt("restore","Restore an encrypted backup",null)}${syncEnabled?opt("cloud","Restore from cloud sync",null):""}</select></label>
         <label id="nameField">Profile name<input name="name" maxlength="80"></label>
@@ -648,9 +648,11 @@ function settings(){
     <button>Add reminder</button></form>
     ${j.reminders.map((r,i)=>`<div class="entry"><strong>${html(r.label)}</strong><small>${html(new Date(r.when).toLocaleString())} · ${html(r.repeat||"Once")}</small><div class="row"><button data-calendar="${i}">Calendar file</button><button class="danger" data-reminder="${i}">Delete</button></div></div>`).join("")}</section>
     ${syncEnabled?`<section class="panel stack"><h2>Cloud sync</h2>
-    <p class="hint">Optional. Save this encrypted profile to the cloud and use the same sync key and journal passphrase on your other devices.</p>
+    <p class="hint">Optional. Create a cloud copy of this profile, then use Sync now after you make changes. To restore on another device, have your sync key and original journal passphrase ready.</p>
+    <details><summary>Cloud storage and privacy</summary><p class="hint">Cloudflare receives the sync key for access checks and stores its fingerprint and the encrypted journal. Your journal passphrase stays on your device. Possession of the sync key permits downloading the encrypted copy or requesting cloud deletion. Deletion removes the live copy. Cloudflare's database recovery history may retain it for a limited time. Keep a separate encrypted backup for recovery.</p></details>
     <button id="makeSyncKey" type="button">Generate a new sync key</button>
     <form id="cloudSync" class="stack"><label>Sync key<input name="key" type="password" pattern="[0-9a-f]{64}" maxlength="64" autocomplete="off" spellcheck="false" required></label>
+    <button id="copySyncKey" type="button" hidden>Copy sync key</button>
     <p id="copyKey" class="hint" hidden>Save this key in your password manager before uploading. You’ll need the key and journal passphrase to restore.</p>
     <div class="row"><button data-action="POST">Create cloud copy</button><button data-action="PUT">Sync now</button><button data-action="DELETE" class="danger">Delete cloud copy</button></div></form>
     <button id="conflictCopy" type="button" hidden>Download encrypted cloud copy</button>
@@ -732,10 +734,16 @@ function bindCloudSync() {
     const keyInput=form.elements.key;
     const message=document.querySelector("#syncMessage");
     const conflictButton=document.querySelector("#conflictCopy");
+    const copyButton=document.querySelector("#copySyncKey");
+    copyButton.onclick=async()=>{
+        try { await navigator.clipboard.writeText(keyInput.value); show("Sync key copied"); }
+        catch { keyInput.select(); show("Select and copy the sync key before continuing."); }
+    };
     document.querySelector("#makeSyncKey").onclick=()=>{
         keyInput.type="text";
         keyInput.value=makeSyncKey();
         document.querySelector("#copyKey").hidden=false;
+        copyButton.hidden=false;
         keyInput.select();
     };
     form.onsubmit=run(async event=>{
@@ -747,6 +755,7 @@ function bindCloudSync() {
         keyInput.value="";
         keyInput.type="password";
         document.querySelector("#copyKey").hidden=true;
+        copyButton.hidden=true;
         conflictButton.hidden=true;
         conflictButton.onclick=null;
         message.textContent="";

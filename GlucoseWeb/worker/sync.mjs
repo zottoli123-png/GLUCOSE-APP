@@ -1,4 +1,5 @@
 const maxBytes = 1_048_576;
+const maxCloudProfiles = 300;
 const route = "/api/journal-sync";
 const tokenPattern = /^[a-f0-9]{64}$/;
 const idPattern = /^[A-F0-9]{8}(?:-[A-F0-9]{4}){3}-[A-F0-9]{12}$/i;
@@ -48,17 +49,20 @@ export default {
         const url = new URL(request.url);
         if (url.pathname !== route) return env.ASSETS.fetch(request);
         if (request.method === "GET" && url.search === "?status")
-            return response(200,{enabled:env.SYNC_ENABLED === "true" && Boolean(env.JOURNAL_SYNC)});
-        if (env.SYNC_ENABLED !== "true" || !env.JOURNAL_SYNC) return error(503,"Cloud sync is unavailable.");
+            return response(200,{enabled:env.SYNC_ENABLED === "true" && Boolean(env.JOURNAL_SYNC && env.SYNC_RATE_LIMITER)});
+        if (env.SYNC_ENABLED !== "true" || !env.JOURNAL_SYNC || !env.SYNC_RATE_LIMITER) return error(503,"Cloud sync is unavailable.");
         if (url.search || !["GET","POST","PUT","DELETE"].includes(request.method))
             return error(405,"Unsupported sync request.");
         const token = request.headers.get("Authorization")?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
         if (!token || !tokenPattern.test(token)) return error(401,"Enter your sync key.");
         if (request.method !== "GET" && request.headers.get("Origin") !== url.origin)
             return error(403,"Open Glucose Journal directly to sync.");
-        const owner = await accountHash(token);
-        const db = env.JOURNAL_SYNC;
         try {
+            const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+            if (!(await env.SYNC_RATE_LIMITER.limit({key:ip})).success)
+                return error(429,"Too many sync attempts. Wait a minute and try again.");
+            const owner = await accountHash(token);
+            const db = env.JOURNAL_SYNC;
             if (request.method === "GET") {
                 const row = await db.prepare("SELECT envelope, revision FROM journals WHERE owner = ?").bind(owner).first();
                 if (!row?.envelope) return error(404,"No active cloud journal matches this key.");
@@ -79,9 +83,11 @@ export default {
             const packed = JSON.stringify(envelope);
             if (request.method === "POST") {
                 const created = await db.prepare(
-                    "INSERT INTO journals(owner, profile_id, envelope, revision) VALUES (?, ?, ?, 1) ON CONFLICT(owner) DO NOTHING RETURNING revision"
-                ).bind(owner,id,packed).first();
-                return created ? response(201,created) : error(409,"This key has already been used.");
+                    "INSERT INTO journals(owner, profile_id, envelope, revision) SELECT ?, ?, ?, 1 WHERE (SELECT COUNT(*) FROM journals) < ? ON CONFLICT(owner) DO NOTHING RETURNING revision"
+                ).bind(owner,id,packed,maxCloudProfiles).first();
+                if (created) return response(201,created);
+                const exists=await db.prepare("SELECT 1 AS exists_key FROM journals WHERE owner = ?").bind(owner).first();
+                return exists?error(409,"This key has already been used."):error(503,"Cloud sync is at capacity for new profiles. Your local journal can still be saved.");
             }
             if (!Number.isSafeInteger(revision) || revision < 1) return error(400,"Cloud revision required.");
             const updated = await db.prepare(

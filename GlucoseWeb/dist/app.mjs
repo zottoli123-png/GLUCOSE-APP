@@ -1,6 +1,6 @@
 import {mealTypes,foodItem,dailyCarbs,nearbyChecks} from "./meals.mjs";
 import {readProfiles,writeProfile,createVault,unlock,seal,setRememberedProfile,openRememberedProfile} from "./vault.mjs";
-import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv, glucoseSymptoms, noSymptoms, symptomSummary} from "./model.mjs";
+import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv, symptomOptions, noSymptoms, symptomSummary} from "./model.mjs";
 
 const main=document.querySelector("#main");
 const nav=document.querySelector("#nav");
@@ -244,12 +244,12 @@ function history() {
     document.querySelector("#window").onchange=e=>{windowDays=Number(e.target.value);render();};
     bindRows();
 }
-function symptomPicker(entry) {
+function symptomPicker(entry, context) {
     const checked = new Set(entry?.symptoms || []);
     return `<details class="symptom-picker"><summary id="symptomSummary">Symptoms (optional)</summary>
-      <p class="hint">Select everything you felt near the time of the check. Choose Other and use Notes to describe anything else.</p>
-      <div class="symptom-options" role="group" aria-label="Symptoms near this glucose check">
-      ${[noSymptoms,...glucoseSymptoms].map(label=>`<label class="check"><input name="symptom" type="checkbox" value="${html(label)}" ${checked.has(label)?"checked":""}>${html(label)}</label>`).join("")}
+      <p class="hint">Select everything you felt near the time of the ${context}. Choose Other and use Notes to describe anything else.</p>
+      <div class="symptom-options" role="group" aria-label="Symptoms near this ${context}">
+      ${[noSymptoms,...symptomOptions].map(label=>`<label class="check"><input name="symptom" type="checkbox" value="${html(label)}" ${checked.has(label)?"checked":""}>${html(label)}</label>`).join("")}
       </div></details>`;
 }
 function bindSymptoms(form) {
@@ -288,7 +288,7 @@ function editor(kind,entry) {
       ${dose(kind)?'<label>Status<select name="status">'+["Unsure","Scheduled","Taken","Skipped"].map(s=>opt(s,s,entry?.doseStatus||"Unsure")).join("")+'</select></label>':""}
       <label>Measured or happened at<input name="when" type="datetime-local" required value="${dates.local(when)}"></label>
       <label>Tag<input name="tag" list="tag-list" maxlength="80" value="${html(entry?.tag)}"></label><datalist id="tag-list">${j.tags.map(tag=>opt(tag,tag,null)).join("")}</datalist>
-      ${kind==="Glucose"?symptomPicker(entry):""}
+      ${kind==="Glucose"?symptomPicker(entry,"glucose check"):""}
       <label>Notes<textarea name="notes" rows="3" maxlength="10000" ${kind==="Note"?"required":""}>${html(entry?.notes)}</textarea></label>
       <div class="row"><button class="primary">Save entry</button><button id="cancelEdit" type="button">Cancel</button>
       ${entry?'<button id="deleteEntry" class="danger" type="button">Delete entry</button>':""}</div></form>`;
@@ -347,6 +347,7 @@ function mealEditor(entry,draft) {
         ${linkable.length?`<details ${entry?.linkedCarbsId?"open":""}><summary>Link an existing Carb entry</summary>
         <p class="hint">Use the linked entry as the meal’s total. It will count once in daily totals.</p>
         <label>Existing Carb entry<select name="link">${opt("","None",entry?.linkedCarbsId||"")}${linkable.map(e=>opt(e.id,dateLabel(e.measuredAt)+" · "+(e.detail?e.detail+" · ":"")+e.values[0]+" g",entry?.linkedCarbsId)).join("")}</select></label></details>`:""}
+        ${symptomPicker(entry,"meal")}
         <label>Notes (optional)<textarea name="notes" rows="2" maxlength="10000">${html(entry?.notes)}</textarea></label>
         <details><summary>Save to favorites</summary><label>Favorite name<input name="favoriteName" maxlength="60" placeholder="Work lunch"></label></details>
         <p id="mealError" role="alert" hidden></p>
@@ -354,6 +355,7 @@ function mealEditor(entry,draft) {
         ${entry?'<button id="deleteMeal" class="danger" type="button">Delete meal</button>':""}</div>
       </form>`;
     const form=dialog.querySelector("form");
+    bindSymptoms(form);
     const foods=dialog.querySelector("#foods");
     const addButton=dialog.querySelector("#addFood");
     const errorBox=dialog.querySelector("#mealError");
@@ -447,6 +449,8 @@ function mealEditor(entry,draft) {
             const updated={id:entry?.id||crypto.randomUUID(),kind:"Meal",measuredAt,
                 recordedAt:entry?.recordedAt??dates.encode(new Date()),detail,values:[],tag:"",
                 notes:String(fields.get("notes")).trim(),foods:savedFoods,linkedCarbsId};
+            const symptoms=fields.getAll("symptom");
+            if(symptoms.length) updated.symptoms=symptoms;
             const name=String(fields.get("favoriteName")).trim();
             const current=session.journal;
             const nextFavorites=name?[...current.mealFavorites.filter(f=>f.name.toLowerCase()!==name.toLowerCase()),

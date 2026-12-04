@@ -26,6 +26,6 @@ Glucose Graph can show meal markers alongside recorded checks. Insights includes
 
 ## Symptoms
 
-Expand **Symptoms (optional)** when creating or editing a Glucose entry. Check as many as apply, use **Other** with Notes, or explicitly record **No symptoms**. Leaving it blank remains valid. The choices appear on saved readings and in visit reports and CSV exports. These are self-reported observations stored in the same encrypted profile.
+Expand **Symptoms (optional)** when creating or editing a Glucose or Meal entry. Check as many as apply, use **Other** with Notes, or explicitly record **No symptoms**. Leaving it blank remains valid. The choices appear on saved entries and in visit reports and CSV exports. These are self-reported observations stored in the same encrypted profile.
 
 Symptom-list references: [NIDDK on low blood glucose](https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia), [CDC on diabetes symptoms](https://www.cdc.gov/diabetes/signs-symptoms/), and [CDC on diabetic ketoacidosis symptoms](https://www.cdc.gov/diabetes/about/diabetic-ketoacidosis.html).

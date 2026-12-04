@@ -1,6 +1,6 @@
 import {mealTypes,foodItem,dailyCarbs,nearbyChecks} from "./meals.mjs";
 import {readProfiles,writeProfile,createVault,unlock,seal,setRememberedProfile,openRememberedProfile} from "./vault.mjs";
-import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv} from "./model.mjs";
+import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv, glucoseSymptoms, noSymptoms, symptomSummary} from "./model.mjs";
 
 const main=document.querySelector("#main");
 const nav=document.querySelector("#nav");
@@ -184,11 +184,13 @@ function render() {
 const pageTitle=title=>'<h1 tabindex="-1">'+title+'</h1>';
 function row(entry) {
     const meal=entry.kind==="Meal";
+    const symptoms=symptomSummary(entry);
     return `<article class="entry"><div class="row between"><strong>${html(entry.kind)}${entry.detail?" · "+html(entry.detail):""}</strong>
         <div class="row"><button data-edit="${html(entry.id)}">Edit<span hidden> ${html(entry.kind)}</span></button>${meal?`<button data-repeat-meal="${html(entry.id)}">Repeat meal</button>`:""}</div></div>
         <div>${html(summary(entry,session.journal.useMMOL,session.journal.entries))} ${dose(entry.kind)?html(entry.doseStatus):""}</div>
         <small>${html(dateLabel(entry.measuredAt))} · ${html(entry.source||"Manual")}${entry.tag?" · "+html(entry.tag):""}</small>
         ${entry.source?'<small> · Imported '+html(dateLabel(entry.recordedAt))+'</small>':""}
+        ${symptoms?`<div><strong>Symptoms</strong> ${html(symptoms)}</div>`:""}
         ${entry.notes?"<div>"+html(entry.notes)+"</div>":""}</article>`;
 }
 function bindRows() {
@@ -242,6 +244,33 @@ function history() {
     document.querySelector("#window").onchange=e=>{windowDays=Number(e.target.value);render();};
     bindRows();
 }
+function symptomPicker(entry) {
+    const checked = new Set(entry?.symptoms || []);
+    return `<details class="symptom-picker"><summary id="symptomSummary">Symptoms (optional)</summary>
+      <p class="hint">Select everything you felt near the time of the check. Choose Other and use Notes to describe anything else.</p>
+      <div class="symptom-options" role="group" aria-label="Symptoms near this glucose check">
+      ${[noSymptoms,...glucoseSymptoms].map(label=>`<label class="check"><input name="symptom" type="checkbox" value="${html(label)}" ${checked.has(label)?"checked":""}>${html(label)}</label>`).join("")}
+      </div></details>`;
+}
+function bindSymptoms(form) {
+    const summary=form.querySelector("#symptomSummary");
+    if(!summary) return;
+    const boxes=[...form.querySelectorAll('[name="symptom"]')];
+    const selectedNone=boxes[0];
+    const refresh=()=>{
+        const count=boxes.slice(1).filter(box=>box.checked).length;
+        summary.textContent=selectedNone.checked?"Symptoms · No symptoms":
+            count?"Symptoms · "+count+" selected":"Symptoms (optional)";
+    };
+    for(const box of boxes){
+        box.onchange=()=>{
+            if(box.checked && box===selectedNone) boxes.slice(1).forEach(option=>option.checked=false);
+            else if(box.checked) selectedNone.checked=false;
+            refresh();
+        };
+    }
+    refresh();
+}
 function editor(kind,entry) {
     if(kind==="Meal"){ mealEditor(entry); return; }
     const j=session.journal;
@@ -259,12 +288,14 @@ function editor(kind,entry) {
       ${dose(kind)?'<label>Status<select name="status">'+["Unsure","Scheduled","Taken","Skipped"].map(s=>opt(s,s,entry?.doseStatus||"Unsure")).join("")+'</select></label>':""}
       <label>Measured or happened at<input name="when" type="datetime-local" required value="${dates.local(when)}"></label>
       <label>Tag<input name="tag" list="tag-list" maxlength="80" value="${html(entry?.tag)}"></label><datalist id="tag-list">${j.tags.map(tag=>opt(tag,tag,null)).join("")}</datalist>
+      ${kind==="Glucose"?symptomPicker(entry):""}
       <label>Notes<textarea name="notes" rows="3" maxlength="10000" ${kind==="Note"?"required":""}>${html(entry?.notes)}</textarea></label>
       <div class="row"><button class="primary">Save entry</button><button id="cancelEdit" type="button">Cancel</button>
       ${entry?'<button id="deleteEntry" class="danger" type="button">Delete entry</button>':""}</div></form>`;
     main.append(dialog);dialog.showModal();
     dialog.onclose=()=>dialog.remove();
     const form=dialog.querySelector("form");
+    bindSymptoms(form);
     const initial=labels.map((_,i)=>form.elements["v"+i].value);
     dialog.querySelector("#cancelEdit").onclick=()=>dialog.close();
     form.onsubmit=run(async()=>{
@@ -284,6 +315,11 @@ function editor(kind,entry) {
             recordedAt:entry?.recordedAt??dates.encode(new Date()),values,detail:String(fields.get("detail")||"").trim(),
             unit:String(fields.get("unit")||"").trim(),notes:String(fields.get("notes")||"").trim(),
             tag:String(fields.get("tag")||"").trim(),doseStatus:fields.get("status")||"Unsure"};
+        if(kind==="Glucose"){
+            const symptoms=fields.getAll("symptom");
+            if(symptoms.length) updated.symptoms=symptoms;
+            else delete updated.symptoms;
+        }
         if(!await save({...j,entries:j.entries.filter(item=>item.id!==updated.id).concat(updated)})) return;
         dialog.close();render();show("Entry saved");
     });
@@ -538,7 +574,7 @@ function insights(){
             report.name?j.name:"",lines.length+" entries",
             report.questions&&j.visitQuestions?"Visit questions\n"+j.visitQuestions:"",
             ...lines.map(e=>[dateLabel(e.measuredAt),e.kind,e.detail,summary(e,j.useMMOL,j.entries),dose(e.kind)?e.doseStatus:"",
-                e.source||"Manual",e.tag,e.notes].filter(Boolean).join(" · "))].filter(Boolean);
+                e.source||"Manual",e.tag,symptomSummary(e)? "Symptoms: "+symptomSummary(e) : "",e.notes].filter(Boolean).join(" · "))].filter(Boolean);
     };
     const refresh=()=>document.querySelector("#report").textContent=content().slice(0,100).join("\n\n")+(reportRows().length>95?"\n\nFull report includes all matching entries.":"");
     refresh();

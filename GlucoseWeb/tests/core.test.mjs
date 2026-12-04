@@ -86,3 +86,15 @@ test("a web backup with no meals or favorites remains readable and preserves old
     assert.deepEqual((await unlock(updated,passphrase)).journal.entries[0],old.entries[0]);
     assert.match(csv([meal],false,next.entries),/Soup · 1 cup · carbs unknown/);
 });
+
+test("symptoms are optional, distinct from an explicit absence, and included in exports",async()=>{
+    const {symptomSummary}=await import("../dist/model.mjs");
+    const reading={id:"reading",kind:"Glucose",values:[112],measuredAt:10,recordedAt:11};
+    assert.equal(symptomSummary(reading),"");
+    assert.equal(symptomSummary({...reading,symptoms:["No symptoms"]}),"No symptoms");
+    const updated={...reading,symptoms:["Headache","Shaky or jittery","Nausea"]};
+    assert.equal(symptomSummary(updated),"Headache; Shaky or jittery; Nausea");
+    assert.match(csv([updated],false),/Notes,Symptoms\r\n[^\n]*"Headache; Shaky or jittery; Nausea"/);
+    const {envelope}=await createVault(passphrase,{...blank("Clinical journal"),entries:[reading,updated]});
+    assert.deepEqual((await unlock(envelope,passphrase)).journal.entries,[reading,updated]);
+});

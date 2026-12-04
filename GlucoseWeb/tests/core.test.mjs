@@ -98,3 +98,12 @@ test("symptoms are optional, distinct from an explicit absence, and included in 
     const {envelope}=await createVault(passphrase,{...blank("Clinical journal"),entries:[reading,updated]});
     assert.deepEqual((await unlock(envelope,passphrase)).journal.entries,[reading,updated]);
 });
+
+test("meal symptoms are optional and included in the existing export column",async()=>{
+    const {symptomSummary}=await import("../dist/model.mjs");
+    const meal={id:"old-meal",kind:"Meal",measuredAt:10,recordedAt:11,values:[],foods:[{food:"Soup",portion:"1 cup"}]};
+    assert.equal(symptomSummary(meal),"");
+    const updated={...meal,symptoms:["Headache","Nausea"]};
+    assert.equal(symptomSummary(updated),"Headache; Nausea");
+    assert.match(csv([updated],false),/Notes,Symptoms\r\n[^\n]*"Headache; Nausea"/);
+});

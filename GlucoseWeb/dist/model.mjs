@@ -17,14 +17,14 @@ export const kinds = {
     "INR":[1,["INR"]]
 };
 export const noSymptoms = "No symptoms";
-export const glucoseSymptoms = [
+export const symptomOptions = [
     "Headache","Migraine","Weakness","Shaky or jittery","Lightheaded","Dizzy",
     "Nausea","Sweating","Unusual hunger","Fatigue or sleepiness","Racing heartbeat",
     "Blurred vision","Trouble concentrating","Confusion","Irritability",
     "Unusual thirst","Dry mouth","Frequent urination","Stomach pain","Vomiting","Other"
 ];
 export function symptomSummary(entry) {
-    return entry.kind==="Glucose" && Array.isArray(entry.symptoms) ? entry.symptoms.join("; ") : "";
+    return (entry.kind==="Glucose" || entry.kind==="Meal") && Array.isArray(entry.symptoms) ? entry.symptoms.join("; ") : "";
 }
 export const dates = {
     encode: date => new Date(date).getTime()/1000-978307200,

@@ -16,6 +16,16 @@ export const kinds = {
     "Meal":[0,[]],
     "INR":[1,["INR"]]
 };
+export const noSymptoms = "No symptoms";
+export const glucoseSymptoms = [
+    "Headache","Migraine","Weakness","Shaky or jittery","Lightheaded","Dizzy",
+    "Nausea","Sweating","Unusual hunger","Fatigue or sleepiness","Racing heartbeat",
+    "Blurred vision","Trouble concentrating","Confusion","Irritability",
+    "Unusual thirst","Dry mouth","Frequent urination","Stomach pain","Vomiting","Other"
+];
+export function symptomSummary(entry) {
+    return entry.kind==="Glucose" && Array.isArray(entry.symptoms) ? entry.symptoms.join("; ") : "";
+}
 export const dates = {
     encode: date => new Date(date).getTime()/1000-978307200,
     decode: value => new Date((value+978307200)*1000),
@@ -91,6 +101,6 @@ export function csv(entries,mmol,journalEntries=entries) {
     };
     const rows=entries.map(entry=>[entry.id,entry.kind,dates.decode(entry.measuredAt).toISOString(),
         dates.decode(entry.recordedAt).toISOString(),entry.source||"Manual",entry.detail,dose(entry.kind)?entry.doseStatus:"",
-        entry.tag,summary(entry,mmol,journalEntries),entry.notes].map(cell).join(","));
-    return ["ID,Type,Measured at,Recorded at,Source,Name,Status,Tag,Values,Notes",...rows].join("\r\n")+"\r\n";
+        entry.tag,summary(entry,mmol,journalEntries),entry.notes,symptomSummary(entry)].map(cell).join(","));
+    return ["ID,Type,Measured at,Recorded at,Source,Name,Status,Tag,Values,Notes,Symptoms",...rows].join("\r\n")+"\r\n";
 }

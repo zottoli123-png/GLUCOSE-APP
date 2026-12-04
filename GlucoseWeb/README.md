@@ -23,3 +23,9 @@ The browser retains the profile's non-exportable decryption key in its local dat
 Use **Log meal** from History. Describe food or drink and portions, add multiple items, and enter when you ate. Carb amounts are optional. The package-label option records carbs per serving and servings eaten. Use **Repeat meal** or save a favorite for faster entry. If a separate Carb entry already represents the whole meal, link it in the meal editor and it counts once in daily totals. The original entry stays editable in History.
 
 Glucose Graph can show meal markers alongside recorded checks. Insights includes meals in visit reports and CSV exports. Meals and favorites are saved inside the existing encrypted web profile and included in web backups. Older web backups remain readable by the updated web app.
+
+## Symptoms
+
+Expand **Symptoms (optional)** when creating or editing a Glucose entry. Check as many as apply, use **Other** with Notes, or explicitly record **No symptoms**. Leaving it blank remains valid. The choices appear on saved readings and in visit reports and CSV exports. These are self-reported observations stored in the same encrypted profile.
+
+Symptom-list references: [NIDDK on low blood glucose](https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia), [CDC on diabetes symptoms](https://www.cdc.gov/diabetes/signs-symptoms/), and [CDC on diabetic ketoacidosis symptoms](https://www.cdc.gov/diabetes/about/diabetic-ketoacidosis.html).

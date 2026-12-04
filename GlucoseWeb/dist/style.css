@@ -12,3 +12,5 @@ canvas{width:100%;height:220px;display:block}details{border-top:1px solid var(--
 body.concealed main,body.concealed nav,body.concealed #notice{visibility:hidden}
 .food-item{min-width:0;border:1px solid var(--line);border-radius:.65rem;padding:.7rem;margin:0}
 .food-item legend{padding:0 .3rem;font-weight:650}
+.symptom-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.35rem .8rem}
+.symptom-options label{min-height:2.5rem}

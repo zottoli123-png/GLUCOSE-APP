@@ -1,5 +1,5 @@
-const cacheName = "gj-shell-8";
-const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs", "./meals.mjs", "./updates.mjs",
+const cacheName = "gj-shell-9";
+const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs", "./meals.mjs", "./updates.mjs", "./sync.mjs",
     "./manifest.json", "./icon-192.png", "./icon-512.png", "./evidence.bundle.json"];
 self.addEventListener("install", event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path=>new Request(new URL(path,self.location),{cache:"reload"}))))));
 self.addEventListener("message", event=>{
@@ -14,6 +14,6 @@ self.addEventListener("fetch", event => {
     const url = new URL(request.url);
     if (request.method !== "GET" || url.origin !== self.location.origin) return;
     const key = request.mode === "navigate" ? "./" : assets.find(path => new URL(path, self.location).href === url.href);
-    if (!key) return;
+    if (!key || url.pathname.startsWith("/api/")) return;
     event.respondWith(caches.open(cacheName).then(async cache => await cache.match(key) || fetch(request)));
 });

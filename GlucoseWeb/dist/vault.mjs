@@ -72,7 +72,7 @@ export async function readProfiles(id) {
         request.onerror = () => reject(request.error);
     });
 }
-export async function writeProfile(envelope, revision, remove = false) {
+export async function writeProfile(envelope, revision, remove = false, cloudLink) {
     const conn = await db();
     return new Promise((resolve,reject) => {
         const id = envelope.id.toUpperCase();
@@ -87,7 +87,7 @@ export async function writeProfile(envelope, revision, remove = false) {
                 return;
             }
             if (remove) store.delete(id);
-            else store.put({...request.result,id,envelope,revision:(revision ?? 0)+1});
+            else store.put({...request.result,id,envelope,revision:(revision ?? 0)+1,cloudLink:cloudLink ?? request.result?.cloudLink});
         };
         tx.oncomplete = () => resolve((revision ?? 0)+1);
         tx.onabort = () => reject(error || tx.error || Error("Could not save the profile."));

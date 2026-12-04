@@ -33,3 +33,13 @@ Symptom-list references: [NIDDK on low blood glucose](https://www.niddk.nih.gov/
 ## Home Screen updates
 
 The web app checks for updates on startup and when it returns to the foreground or comes online. When a new release has finished downloading, choose **Reload app** from the update notice. Open entry dialogs, active saves, and edited input fields delay the reload. An update only refreshes the app files and keeps the encrypted local database on the same origin. Other open tabs can reload independently. An install running a release from before the notice was introduced may need to be fully closed and reopened once to receive it.
+
+## Optional encrypted sync pilot
+
+The web app supports one encrypted journal per generated sync key. Open Settings on the first device, generate a key, save it in your password manager, and choose **Create cloud copy**. On another device, pick **Restore from cloud sync** and enter the key and original journal passphrase. For later edits, open the relevant profile and choose **Sync now**. Sync is manual. Local edits remain available offline. Conflicts preserve both copies, which can be downloaded as encrypted backups. Cloud deletion requires explicit confirmation and preserves the current local profile. A deleted key cannot create a new cloud copy.
+
+The key is a random 256-bit bearer credential, stored on the server only as a SHA-256 digest. It grants access to the encrypted envelope and can authorize cloud deletion. Keep it private and use a strong, independent journal passphrase. The browser sends the sync key for authentication and never sends the journal passphrase. There is no email, recovery or sync-key rotation workflow in this pilot. The host serves the browser's code and must be trusted to deliver it. The API caps each upload at 1 MiB; larger journals can still use local storage and encrypted file backups.
+
+The production Worker enables opt-in sync with its dedicated D1 database and rate-limit binding. It accepts up to 300 issued cloud profiles, including revoked keys. Local-only journals work when a quota is reached or sync is disabled. Cloud deletion removes the active snapshot and retains a revocation record to prevent accidental recreation with the same key. D1 may retain historical encrypted snapshots for its configured recovery period.
+
+Run `node --test GlucoseWeb/tests/*.test.mjs` from the repository root to check the Worker and SQLite queries with synthetic journals.

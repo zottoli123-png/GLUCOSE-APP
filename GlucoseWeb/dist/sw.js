@@ -1,7 +1,10 @@
-const cacheName = "gj-shell-3";
-const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs",
-    "./sync.mjs", "./manifest.json", "./icon-192.png", "./icon-512.png", "./evidence.bundle.json"];
-self.addEventListener("install", event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets))));
+const cacheName = "gj-shell-9";
+const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs", "./meals.mjs", "./updates.mjs", "./sync.mjs",
+    "./manifest.json", "./icon-192.png", "./icon-512.png", "./evidence.bundle.json"];
+self.addEventListener("install", event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path=>new Request(new URL(path,self.location),{cache:"reload"}))))));
+self.addEventListener("message", event=>{
+    if(event.data?.type==="ACTIVATE_GLUCOSE_UPDATE") event.waitUntil(self.skipWaiting());
+});
 self.addEventListener("activate", event => event.waitUntil((async () => {
     for (const name of await caches.keys()) if (name.startsWith("gj-shell-") && name !== cacheName) await caches.delete(name);
     await self.clients.claim();

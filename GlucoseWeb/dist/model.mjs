@@ -1,3 +1,5 @@
+import {mealSummary} from "./meals.mjs";
+
 export const kinds = {
     "Glucose":[1,["Glucose (mg/dL)"]],
     "Weight":[1,["Weight (lb)"]],
@@ -11,8 +13,19 @@ export const kinds = {
     "Ketones":[1,["Blood ketones (mmol/L)"]],
     "Carbs":[1,["Carbs (g)","Fat (g)","Fiber (g)","Sugar (g)","Protein (g)","Calories (kcal)"],"Food"],
     "Note":[0,[]],
+    "Meal":[0,[]],
     "INR":[1,["INR"]]
 };
+export const noSymptoms = "No symptoms";
+export const symptomOptions = [
+    "Headache","Migraine","Weakness","Shaky or jittery","Lightheaded","Dizzy",
+    "Nausea","Sweating","Unusual hunger","Fatigue or sleepiness","Racing heartbeat",
+    "Blurred vision","Trouble concentrating","Confusion","Irritability",
+    "Unusual thirst","Dry mouth","Frequent urination","Stomach pain","Vomiting","Other"
+];
+export function symptomSummary(entry) {
+    return (entry.kind==="Glucose" || entry.kind==="Meal") && Array.isArray(entry.symptoms) ? entry.symptoms.join("; ") : "";
+}
 export const dates = {
     encode: date => new Date(date).getTime()/1000-978307200,
     decode: value => new Date((value+978307200)*1000),
@@ -21,7 +34,8 @@ export const dates = {
 export const dose = kind => ["Insulin","Medication"].includes(kind);
 export const units = (kind,mmol,index) => kind==="Glucose" && mmol ? "Glucose (mmol/L)" : kinds[kind][1][index];
 export const factor = (kind,mmol) => kind==="Glucose" && mmol ? 18.0182 : 1;
-export function summary(entry,mmol) {
+export function summary(entry,mmol,entries) {
+    if(entry.kind==="Meal") return mealSummary(entry,entries);
     return entry.values.flatMap((value,index)=>{
         if (value == null || !units(entry.kind,mmol,index)) return [];
         const formatted = Number((value/factor(entry.kind,mmol)).toFixed(3));
@@ -30,7 +44,7 @@ export function summary(entry,mmol) {
 }
 export function blank(name) {
     return {schema:1,name,useMMOL:false,carePlan:"",visitQuestions:"",refillNotes:"",entries:[],
-        tags:["Fasting","Before a meal","After a meal","Before bed","Exercise"],reminders:[],templates:[],supplies:[],prefs:{}};
+        tags:["Fasting","Before a meal","After a meal","Before bed","Exercise"],reminders:[],templates:[],supplies:[],mealFavorites:[],prefs:{}};
 }
 export function fromCSV(text) {
     const rows = [];
@@ -79,7 +93,7 @@ export function importGlucose(text, existing) {
     }
     return {added,duplicates};
 }
-export function csv(entries,mmol) {
+export function csv(entries,mmol,journalEntries=entries) {
     const cell = data => {
         let value=String(data ?? "");
         if(/^[\s\uFEFF]*[=+@-]/.test(value)) value="'"+value;
@@ -87,6 +101,6 @@ export function csv(entries,mmol) {
     };
     const rows=entries.map(entry=>[entry.id,entry.kind,dates.decode(entry.measuredAt).toISOString(),
         dates.decode(entry.recordedAt).toISOString(),entry.source||"Manual",entry.detail,dose(entry.kind)?entry.doseStatus:"",
-        entry.tag,summary(entry,mmol),entry.notes].map(cell).join(","));
-    return ["ID,Type,Measured at,Recorded at,Source,Name,Status,Tag,Values,Notes",...rows].join("\r\n")+"\r\n";
+        entry.tag,summary(entry,mmol,journalEntries),entry.notes,symptomSummary(entry)].map(cell).join(","));
+    return ["ID,Type,Measured at,Recorded at,Source,Name,Status,Tag,Values,Notes,Symptoms",...rows].join("\r\n")+"\r\n";
 }

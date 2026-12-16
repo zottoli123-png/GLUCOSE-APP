@@ -1,4 +1,4 @@
-const cacheName = "gj-shell-9";
+const cacheName = "gj-shell-10";
 const assets = ["./", "./index.html", "./style.css", "./app.mjs", "./vault.mjs", "./model.mjs", "./meals.mjs", "./updates.mjs", "./sync.mjs",
     "./manifest.json", "./icon-192.png", "./icon-512.png", "./evidence.bundle.json"];
 self.addEventListener("install", event => event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets.map(path=>new Request(new URL(path,self.location),{cache:"reload"}))))));
@@ -17,3 +17,4 @@ self.addEventListener("fetch", event => {
     if (!key || url.pathname.startsWith("/api/")) return;
     event.respondWith(caches.open(cacheName).then(async cache => await cache.match(key) || fetch(request)));
 });
+

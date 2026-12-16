@@ -30,6 +30,12 @@ Expand **Symptoms (optional)** when creating or editing a Glucose or Meal entry.
 
 Symptom-list references: [NIDDK on low blood glucose](https://www.niddk.nih.gov/health-information/diabetes/overview/preventing-problems/low-blood-glucose-hypoglycemia), [CDC on diabetes symptoms](https://www.cdc.gov/diabetes/signs-symptoms/), and [CDC on diabetic ketoacidosis symptoms](https://www.cdc.gov/diabetes/about/diabetic-ketoacidosis.html).
 
+## Import and date-range export
+
+In Settings, import a Glucose Journal report CSV containing glucose, weight, meals, and notes, or the supported meter CSV. The importer checks each row before saving, appends entries, and skips journal report IDs already present. CSV reports flatten some information, including meal nutrition; retain an encrypted backup for a full recovery. Unsupported rows stop the import rather than silently discarding data.
+
+Use Settings > Export a date range to download a readable JSON report. The selected dates include whole days in the device's local time zone. The report contains private health information and is not an encrypted backup. Date range export does not modify journal entries. Since last export uses the last selected end date on this device, inclusive; repeat older ranges to capture edited entries. A download being initiated does not guarantee that the file was saved.
+
 ## Home Screen updates
 
 The web app checks for updates on startup and when it returns to the foreground or comes online. When a new release has finished downloading, choose **Reload app** from the update notice. Open entry dialogs, active saves, and edited input fields delay the reload. An update only refreshes the app files and keeps the encrypted local database on the same origin. Other open tabs can reload independently. An install running a release from before the notice was introduced may need to be fully closed and reopened once to receive it.
@@ -43,3 +49,4 @@ The key is a random 256-bit bearer credential, stored on the server only as a SH
 The production Worker enables opt-in sync with its dedicated D1 database and rate-limit binding. It accepts up to 300 issued cloud profiles, including revoked keys. Local-only journals work when a quota is reached or sync is disabled. Cloud deletion removes the active snapshot and retains a revocation record to prevent accidental recreation with the same key. D1 may retain historical encrypted snapshots for its configured recovery period.
 
 Run `node --test GlucoseWeb/tests/*.test.mjs` from the repository root to check the Worker and SQLite queries with synthetic journals.
+

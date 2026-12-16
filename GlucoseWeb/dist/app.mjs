@@ -2,7 +2,7 @@ import {route, makeSyncKey, syncRequest, syncAccount, decideSync} from "./sync.m
 import {setupUpdates} from "./updates.mjs";
 import {mealTypes,foodItem,dailyCarbs,nearbyChecks} from "./meals.mjs";
 import {readProfiles,writeProfile,createVault,unlock,seal,setRememberedProfile,openRememberedProfile,decryptJournal} from "./vault.mjs";
-import {kinds, dates, dose, units, factor, summary, blank, importGlucose, csv, symptomOptions, noSymptoms, symptomSummary} from "./model.mjs";
+import {kinds, dates, dose, units, factor, summary, blank, importGlucose, importJournalCSV, exportDateRange, csv, symptomOptions, noSymptoms, symptomSummary} from "./model.mjs";
 
 const main=document.querySelector("#main");
 const nav=document.querySelector("#nav");
@@ -659,8 +659,14 @@ function settings(){
     <p id="syncMessage" role="status"></p></section>`:""}
     <section class="panel stack"><h2>Import and backup</h2><button id="backup">Download encrypted backup</button>
     <p class="hint">Backup stores this profile only. Keep a copy outside the browser. Restore is available from the locked screen.</p>
-    <form id="import" class="stack"><label>Import glucose CSV<input type="file" name="csv" accept=".csv,text/csv" required></label>
-    <small>Columns must be measured_at, glucose, unit, source. Use an ISO date with a time zone.</small>
+    <form id="dateExport" class="stack"><h3>Export a date range</h3>
+    <p class="hint">Download a readable JSON copy for review. It includes private health information and is not an encrypted backup. Your existing entries stay in the app.</p>
+    <label>Quick range<select name="range"><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="last">Since last export</option><option value="custom">Custom dates</option></select></label>
+    <label>From<input type="date" name="from" required></label><label>Through<input type="date" name="through" required></label>
+    <p class="hint">Dates include the entire day in this device's time zone. Re-export an earlier range to include edits to older entries.</p>
+    <button>Download readable JSON</button></form>
+    <form id="import" class="stack"><label>Import CSV<input type="file" name="csv" accept=".csv,text/csv" required></label>
+    <small>Supports Glucose Journal reports containing glucose, weight, meals and notes, or meter CSVs with measured_at, glucose, unit and source. Report exports do not contain every original detail; meal descriptions are preserved as text. Download a backup first.</small>
     <button>Review import</button></form>
     <button class="danger" id="erase">Delete this profile</button></section></div>`;
     document.querySelector("#switchProfile").onclick=lock;
@@ -716,6 +722,30 @@ function settings(){
             "DESCRIPTION:Glucose Journal reminder","END:VALARM","END:VEVENT","END:VCALENDAR",""].join("\r\n"),"text/calendar");
     });
     document.querySelector("#backup").onclick=()=>download("GlucoseJournal-Encrypted.json",JSON.stringify(session.envelope),"application/json");
+    const exportForm=document.querySelector("#dateExport");
+    const exportKey="glucose-last-export-"+session.envelope.id.toUpperCase();
+    const today=()=>dates.local(new Date()).slice(0,10);
+    const setRange=()=>{
+        const mode=exportForm.elements.range.value;
+        if(mode==="custom") return;
+        const end=new Date();end.setHours(0,0,0,0);
+        let start=new Date(end);
+        if(mode==="last") {
+            let previous;try{previous=localStorage.getItem(exportKey);}catch{}
+            if(previous && /^\d{4}-\d\d-\d\d$/.test(previous) && previous<=today()) {exportForm.elements.from.value=previous;exportForm.elements.through.value=today();return;}
+            show("No previous export on this device; showing the last 30 days.");
+        }
+        start.setDate(start.getDate()-(mode==="7"?6:29));
+        exportForm.elements.from.value=dates.local(start).slice(0,10);exportForm.elements.through.value=today();
+    };
+    exportForm.elements.range.onchange=setRange;setRange();
+    exportForm.onsubmit=run(async event=>{
+        const from=event.currentTarget.elements.from.value,through=event.currentTarget.elements.through.value;
+        const data=exportDateRange(session.journal,from,through);
+        download("GlucoseJournal-"+from+"-to-"+through+".json",JSON.stringify(data,null,2),"application/json");
+        try{localStorage.setItem(exportKey,through);}catch{}
+        show("Download started: "+data.summary.totalEntries+" entries. Save the file in a private folder.");
+    });
     document.querySelector("#erase").onclick=run(async()=>{
         if(!confirm("Delete this profile and all its entries from this browser?")) return;
         const current=session;await writeProfile(current.envelope,current.revision,true);signInEvents?.postMessage({revoked:current.envelope.id.toUpperCase()});lock();show("Profile deleted");
@@ -723,10 +753,11 @@ function settings(){
     document.querySelector("#import").onsubmit=run(async e=>{
         const file=e.currentTarget.elements.csv.files[0];
         if(!file||file.size>4*1024*1024) throw Error("Choose a CSV smaller than 4 MB.");
-        const result=importGlucose(await file.text(),j.entries);
-        if(!result.added.length){show("No new readings. "+result.duplicates+" duplicates skipped.");return;}
-        if(!confirm("Import "+result.added.length+" readings and skip "+result.duplicates+" duplicates?")) return;
-        if(await save({...j,entries:j.entries.concat(result.added)})){render();show("Readings imported");}
+        const text=await file.text();
+        const result=/^\uFEFF?ID,Type,Measured at,/.test(text)?importJournalCSV(text,j.entries):importGlucose(text,j.entries);
+        if(!result.added.length){show("No new entries. "+result.duplicates+" duplicates skipped.");return;}
+        if(!confirm("Add "+result.added.length+" entries and skip "+result.duplicates+" duplicates? Existing entries will be kept.")) return;
+        if(await save({...j,entries:j.entries.concat(result.added)})){render();show("Entries imported");}
     });
 }
 function bindCloudSync() {
@@ -835,3 +866,4 @@ function refreshSyncCapability(){
 }
 window.addEventListener("online",refreshSyncCapability);
 refreshSyncCapability();
+

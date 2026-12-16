@@ -1,10 +1,40 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {blank, dates, importGlucose, csv, kinds} from "../dist/model.mjs";
+import {blank, dates, importGlucose, importJournalCSV, exportDateRange, csv, kinds} from "../dist/model.mjs";
 import {createVault, seal, unlock} from "../dist/vault.mjs";
 
 const fixture="measured_at,glucose,unit,source\n2026-11-22T14:00:00Z,123,mg/dL,Test meter";
 const passphrase="local synthetic sample passphrase";
+
+test("date range export includes the whole local end day without changing the journal",()=>{
+    const journal=blank("Sample");
+    const reading=(date,value)=>({id:crypto.randomUUID(),kind:"Glucose",measuredAt:dates.encode(date),recordedAt:dates.encode(date),values:[value],notes:""});
+    journal.entries=[reading("2026-03-07T23:59:59",100),reading("2026-03-08T00:00:00",101),reading("2026-03-08T23:59:59",102),reading("2026-03-09T00:00:00",103)];
+    const before=structuredClone(journal);
+    const result=exportDateRange(journal,"2026-03-08","2026-03-08",new Date("2026-03-10T12:00:00Z"));
+    assert.equal(result.summary.totalEntries,2);
+    assert.deepEqual(result.entries.map(x=>x.record.values[0]),[101,102]);
+    assert.equal(result.units.glucoseStored,"mg/dL");
+    assert.deepEqual(journal,before);
+    result.entries[0].record.values[0]=999;
+    assert.deepEqual(journal,before);
+    assert.throws(()=>exportDateRange(journal,"2026-03-09","2026-03-08"),/end date/);
+    assert.throws(()=>exportDateRange(journal,"2026-02-30","2026-03-08"),/valid/);
+});
+
+test("journal report import appends records, preserves IDs, and skips repeats",()=>{
+    const originals=[{id:crypto.randomUUID(),kind:"Glucose",measuredAt:10,recordedAt:11,values:[123],notes:"sample",source:"Manual"},
+        {id:crypto.randomUUID(),kind:"Meal",measuredAt:12,recordedAt:13,values:[],foods:[{food:"Soup",portion:"1 cup"}]},
+        {id:crypto.randomUUID(),kind:"Note",measuredAt:14,recordedAt:15,values:[],notes:"sample"}];
+    const report=csv(originals,false);
+    const first=importJournalCSV(report,[]);
+    assert.equal(first.added.length,3);
+    assert.equal(first.added[0].values[0],123);
+    assert.match(first.added[1].foods[0].food,/Soup/);
+    assert.equal(importJournalCSV(report,first.added).duplicates,3);
+    const invalid=report.replace('"Note"','"Insulin"');
+    assert.throws(()=>importJournalCSV(invalid,[]),/No entries were saved/);
+});
 
 test("all record types and Swift Date epoch",()=>{
     assert.equal(Object.keys(kinds).length,14);
@@ -176,3 +206,4 @@ test("app updates wait for open entries and only reload when requested",async()=
         }
     }
 });
+

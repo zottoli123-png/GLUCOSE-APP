@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs the quick checks before a commit. Skip once with: git commit --no-verify
+set -e
+cd "$(git rev-parse --show-toplevel)"
+PY=$(command -v python3 || command -v python || echo python3)
+export PYTHONDONTWRITEBYTECODE=1
+echo "pre-commit: running checks"
+node --test GlucoseWeb/tests/*.test.mjs
+"$PY" GlucoseJournal/Tests/check_storage.py
+"$PY" -m unittest discover -s glucose-evidence
